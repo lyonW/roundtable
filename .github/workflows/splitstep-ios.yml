@@ -109,6 +109,22 @@ jobs:
           CRASH=$(grep -ciE "fatal error|crash|terminat" shots/*-log.txt 2>/dev/null | awk -F: '{s+=$2} END {print s+0}')
           echo "::notice title=simulator::screenshots=$N crash-like-log-lines=$CRASH devices=[$IPAD] [$IPHONE]"
 
+      - name: Print screenshots into the log
+        if: steps.build.outcome == 'success'
+        continue-on-error: true
+        run: |
+          # Artifacts are not always downloadable by tooling; the log is. Small JPEGs as base64.
+          for f in shots/ipad-0-home.png shots/ipad-session-2.png shots/ipad-session-4.png \
+                   shots/ipad-session-6.png shots/ipad-session-8.png shots/ipad-session-10.png \
+                   shots/iphone-session-5.png shots/iphone-session-9.png; do
+            [ -f "$f" ] || continue
+            sips -s format jpeg -s formatOptions 55 -Z 900 "$f" --out /tmp/s.jpg >/dev/null
+            echo "=== SHOT $(basename "$f" .png) ==="
+            base64 -i /tmp/s.jpg | fold -w 4000
+            echo "=== END SHOT ==="
+          done
+          echo "=== APPLOG ==="; tail -40 shots/ipad-log.txt || true; echo "=== END APPLOG ==="
+
       - name: Upload results
         if: always()
         uses: actions/upload-artifact@v4
