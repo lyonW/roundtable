@@ -10,6 +10,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: splitstep-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: macos-latest
@@ -70,7 +74,11 @@ jobs:
       - name: Launch in Simulator and screenshot
         if: steps.build.outcome == 'success'
         continue-on-error: true
+        timeout-minutes: 12
         run: |
+          set -x
+          # macOS has no `timeout`; perl alarm kills any simctl call that hangs.
+          t() { local s=$1; shift; perl -e 'alarm shift; exec @ARGV' "$s" "$@"; }
           APP=$(find build/Build/Products -maxdepth 3 -name "SplitStep.app" | head -1)
           BID=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$APP/Info.plist")
           mkdir -p shots
@@ -78,18 +86,18 @@ jobs:
             NAME="$1"; LABEL="$2"
             UDID=$(xcrun simctl list devices available | grep -F "    $NAME (" | head -1 | grep -oE '[0-9A-F]{8}-[0-9A-F-]{27}')
             [ -n "$UDID" ] || { echo "no device $NAME"; return 0; }
-            xcrun simctl boot "$UDID" || true
-            xcrun simctl bootstatus "$UDID" -b
-            xcrun simctl install "$UDID" "$APP"
-            xcrun simctl launch "$UDID" "$BID"
-            sleep 5; xcrun simctl io "$UDID" screenshot "shots/$LABEL-0-home.png"
-            xcrun simctl terminate "$UDID" "$BID" || true
-            xcrun simctl launch "$UDID" "$BID" -autostartSession
+            t 120 xcrun simctl boot "$UDID" || true
+            t 240 xcrun simctl bootstatus "$UDID" -b || true
+            t 120 xcrun simctl install "$UDID" "$APP" || return 0
+            t 60 xcrun simctl launch "$UDID" "$BID" || true
+            sleep 5; t 30 xcrun simctl io "$UDID" screenshot "shots/$LABEL-0-home.png"
+            t 30 xcrun simctl terminate "$UDID" "$BID" || true
+            t 60 xcrun simctl launch "$UDID" "$BID" -autostartSession || true
             for i in 1 2 3 4 5 6 7 8 9 10; do
-              sleep 1.1; xcrun simctl io "$UDID" screenshot "shots/$LABEL-session-$i.png"
+              sleep 1.1; t 30 xcrun simctl io "$UDID" screenshot "shots/$LABEL-session-$i.png"
             done
-            xcrun simctl spawn "$UDID" log show --last 3m --predicate 'process == "SplitStep"' --style compact > "shots/$LABEL-log.txt" 2>&1 || true
-            xcrun simctl shutdown "$UDID" || true
+            t 60 xcrun simctl spawn "$UDID" log show --last 3m --predicate 'process == "SplitStep"' --style compact > "shots/$LABEL-log.txt" 2>&1 || true
+            t 60 xcrun simctl shutdown "$UDID" || true
           }
           IPAD=$(xcrun simctl list devices available | grep -E '^ +iPad' | head -1 | sed -E 's/^ +//; s/ \([0-9A-F-]{36}\).*//')
           IPHONE=$(xcrun simctl list devices available | grep -E '^ +iPhone' | head -1 | sed -E 's/^ +//; s/ \([0-9A-F-]{36}\).*//')
