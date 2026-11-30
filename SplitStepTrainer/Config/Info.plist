@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Merged with the build-setting generated Info.plist (GENERATE_INFOPLIST_FILE = YES). -->
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Split Step connects your iPhone (motion sensor) and iPad (court display) over the local network to time your split steps.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_splitstep._tcp</string>
+		<string>_splitstep._udp</string>
+	</array>
+	<key>NSMotionUsageDescription</key>
+	<string>Split Step uses the iPhone's motion sensors to detect the moment your split step lands.</string>
+	<key>CADisableMinimumFrameDurationOnPhone</key>
+	<true/>
+	<key>UIRequiresFullScreen</key>
+	<true/>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+</dict>
+</plist>

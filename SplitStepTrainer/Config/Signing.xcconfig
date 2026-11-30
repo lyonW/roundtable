@@ -1,0 +1,7 @@
+// Edit these two lines, then build. Nothing else is needed for free Personal Team signing.
+//
+// BUNDLE_ID_PREFIX must be unique to you (bundle IDs are global across all Apple accounts),
+// e.g. com.yourname. DEVELOPMENT_TEAM is your Personal Team ID (Xcode > Settings > Accounts),
+// or leave it empty and pick the team in the target's Signing & Capabilities tab.
+BUNDLE_ID_PREFIX = com.example.CHANGEME
+DEVELOPMENT_TEAM =
