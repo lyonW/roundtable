@@ -48,6 +48,14 @@ struct RootView: View {
                 }
             }
         }
+        .onAppear {
+            #if DEBUG
+            // Used by CI to start a session without touch input.
+            if session == nil && ProcessInfo.processInfo.arguments.contains("-autostartSession") {
+                startSession()
+            }
+            #endif
+        }
         .fullScreenCover(item: $session) { engine in
             SessionView(engine: engine,
                         onClose: { session = nil },

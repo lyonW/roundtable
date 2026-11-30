@@ -1,0 +1,117 @@
+name: SplitStep iOS
+
+on:
+  push:
+    paths:
+      - 'SplitStepTrainer/**'
+      - '.github/workflows/splitstep-ios.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: SplitStepTrainer
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: |
+          xcodebuild -version
+          swift --version
+          xcrun simctl list devices available | grep -E "iPad|iPhone" | head -20
+
+      - name: Core unit tests
+        id: coretests
+        continue-on-error: true
+        working-directory: SplitStepTrainer/SplitStepCore
+        run: |
+          set -o pipefail
+          swift test 2>&1 | tee ../core-tests.log
+
+      - name: Build app for Simulator
+        id: build
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          xcodebuild -project SplitStep.xcodeproj -scheme SplitStep -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO build 2>&1 | tee build.log
+
+      - name: Report diagnostics as annotations
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import re, os
+          root = os.path.abspath(os.path.join(os.getcwd(), '..'))
+          def esc(s): return s.replace('%','%25').replace('\r','%0D').replace('\n','%0A')
+          for log, title in [('core-tests.log','core-tests'), ('build.log','app-build')]:
+              if not os.path.exists(log):
+                  print(f"::warning title={title}::log missing"); continue
+              lines = open(log, errors='replace').read().splitlines()
+              diag = []
+              for l in lines:
+                  if re.search(r'(error|warning): ', l) or 'XCTAssert' in l or re.search(r"Test Case .* failed", l) \
+                     or 'BUILD FAILED' in l or 'BUILD SUCCEEDED' in l or re.search(r'Executed \d+ tests', l):
+                      l = l.replace(root + '/', '')
+                      if l not in diag: diag.append(l)
+              errs = [d for d in diag if 'warning: ' not in d]
+              warns = [d for d in diag if 'warning: ' in d]
+              body = "\n".join((errs + warns)[:120]) or "(no diagnostics)\n" + "\n".join(lines[-15:])
+              level = 'error' if errs and any('error: ' in e or 'failed' in e for e in errs) else 'notice'
+              print(f"::{level} title={title} ({len(errs)} err / {len(warns)} warn)::{esc(body)}")
+          PY
+
+      - name: Launch in Simulator and screenshot
+        if: steps.build.outcome == 'success'
+        continue-on-error: true
+        run: |
+          APP=$(find build/Build/Products -maxdepth 3 -name "SplitStep.app" | head -1)
+          BID=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$APP/Info.plist")
+          mkdir -p shots
+          shoot() {
+            NAME="$1"; LABEL="$2"
+            UDID=$(xcrun simctl list devices available | grep -F "    $NAME (" | head -1 | grep -oE '[0-9A-F]{8}-[0-9A-F-]{27}')
+            [ -n "$UDID" ] || { echo "no device $NAME"; return 0; }
+            xcrun simctl boot "$UDID" || true
+            xcrun simctl bootstatus "$UDID" -b
+            xcrun simctl install "$UDID" "$APP"
+            xcrun simctl launch "$UDID" "$BID"
+            sleep 5; xcrun simctl io "$UDID" screenshot "shots/$LABEL-0-home.png"
+            xcrun simctl terminate "$UDID" "$BID" || true
+            xcrun simctl launch "$UDID" "$BID" -autostartSession
+            for i in 1 2 3 4 5 6 7 8 9 10; do
+              sleep 1.1; xcrun simctl io "$UDID" screenshot "shots/$LABEL-session-$i.png"
+            done
+            xcrun simctl spawn "$UDID" log show --last 3m --predicate 'process == "SplitStep"' --style compact > "shots/$LABEL-log.txt" 2>&1 || true
+            xcrun simctl shutdown "$UDID" || true
+          }
+          IPAD=$(xcrun simctl list devices available | grep -E '^ +iPad' | head -1 | sed -E 's/^ +//; s/ \([0-9A-F-]{36}\).*//')
+          IPHONE=$(xcrun simctl list devices available | grep -E '^ +iPhone' | head -1 | sed -E 's/^ +//; s/ \([0-9A-F-]{36}\).*//')
+          echo "iPad: $IPAD / iPhone: $IPHONE"
+          shoot "$IPAD" ipad
+          shoot "$IPHONE" iphone
+          ls -la shots
+          N=$(ls shots/*.png 2>/dev/null | wc -l | tr -d ' ')
+          CRASH=$(grep -ciE "fatal error|crash|terminat" shots/*-log.txt 2>/dev/null | awk -F: '{s+=$2} END {print s+0}')
+          echo "::notice title=simulator::screenshots=$N crash-like-log-lines=$CRASH devices=[$IPAD] [$IPHONE]"
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: splitstep-results
+          path: |
+            SplitStepTrainer/build.log
+            SplitStepTrainer/core-tests.log
+            SplitStepTrainer/shots/
+          if-no-files-found: ignore
+
+      - name: Fail if tests or build failed
+        if: steps.coretests.outcome != 'success' || steps.build.outcome != 'success'
+        run: exit 1
