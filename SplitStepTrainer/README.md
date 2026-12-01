@@ -29,6 +29,13 @@ cd SplitStepCore && swift test
 
 Or in Xcode select the `SplitStepCore` scheme and press ⌘U.
 
+## CI
+
+`.github/workflows/splitstep-ios.yml` runs on every push touching `SplitStepTrainer/` (macOS
+runner, latest Xcode): core unit tests, Simulator build, then launches the app on an iPad and
+an iPhone simulator with the debug-only `-autostartSession` flag and screenshots a session.
+Screenshots are in the run's `splitstep-results` artifact.
+
 ## Testing step 1
 
 - Start session → 3-2-1 countdown → reps run automatically. Tap anywhere (Simulator: click, or
