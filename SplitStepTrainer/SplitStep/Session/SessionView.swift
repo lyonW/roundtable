@@ -15,12 +15,13 @@ struct SessionView: View {
                 .allowsHitTesting(false)
 
             if engine.phase != .finished {
+                // Bottom-trailing: keeps clear of the rep counter on narrow screens.
                 VStack {
+                    Spacer()
                     HStack {
                         Spacer()
                         HoldToStopButton { engine.stop() }
                     }
-                    Spacer()
                 }
                 .padding()
             } else {
@@ -68,7 +69,8 @@ struct SessionHUD: View {
                 Text(engine.repNumber > 0 ? "Rep \(engine.repNumber) / \(engine.settings.repsPerSession)" : "Get ready")
                 Text(engine.settings.difficulty.displayName)
                     .foregroundStyle(.white.opacity(0.6))
-                Spacer()
+                    .lineLimit(1)
+                Spacer(minLength: 0)
             }
             .font(.system(size: isPad ? 34 : 20, weight: .bold, design: .rounded))
             .foregroundStyle(.white)
